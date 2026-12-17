@@ -86,7 +86,7 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; 
 let meals = load("momo.meals", []), gone = new Set(load("momo.gone", [])), mine = load("momo.mine", null);
 const save = () => { localStorage.setItem("momo.meals", JSON.stringify(meals)); localStorage.setItem("momo.gone", JSON.stringify([...gone].slice(-60))); localStorage.setItem("momo.mine", JSON.stringify(mine)); };
 
-let undos = load("momo.undos", []);   // horas de los "borrar:ultima" (atajo Momo borrar): cada uno borra la comida anterior más reciente
+let undos = load("momo.undos", []);   // horas de los "borrar:ultima" (atajo Momo borrar): cada uno borra la comida más reciente de la hora anterior
 function take(m) {
   if (!m || m.event !== "message" || typeof m.message !== "string") return;
   if (m.message === "borrar:ultima") { if (!undos.includes(m.time * 1000)) undos.push(m.time * 1000); }
@@ -97,7 +97,7 @@ function tidy() {
   const now = Date.now();
   undos = undos.filter(t => now - t < KEEP).sort((a, b) => a - b);
   const applied = new Set(load("momo.applied", []));
-  for (const t of undos) { if (applied.has(t)) continue; const prev = meals.filter(m => !gone.has(m.id) && m.at < t).sort((a, b) => b.at - a.at)[0]; if (prev) gone.add(prev.id); applied.add(t); }
+  for (const t of undos) { if (applied.has(t)) continue; const prev = meals.filter(m => !gone.has(m.id) && m.at < t && t - m.at < 3600000).sort((a, b) => b.at - a.at)[0]; if (prev) gone.add(prev.id); applied.add(t); }
   localStorage.setItem("momo.undos", JSON.stringify(undos)); localStorage.setItem("momo.applied", JSON.stringify([...applied].filter(t => now - t < KEEP)));
   meals = meals.filter(m => !gone.has(m.id) && now - m.at < KEEP).sort((a, b) => b.at - a.at); save(); }
 
