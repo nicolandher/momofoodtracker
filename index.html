@@ -86,12 +86,20 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; 
 let meals = load("momo.meals", []), gone = new Set(load("momo.gone", [])), mine = load("momo.mine", null);
 const save = () => { localStorage.setItem("momo.meals", JSON.stringify(meals)); localStorage.setItem("momo.gone", JSON.stringify([...gone].slice(-60))); localStorage.setItem("momo.mine", JSON.stringify(mine)); };
 
+let undos = load("momo.undos", []);   // horas de los "borrar:ultima" (atajo Momo borrar): cada uno borra la comida anterior más reciente
 function take(m) {
   if (!m || m.event !== "message" || typeof m.message !== "string") return;
-  if (m.message.startsWith("borrar:")) gone.add(m.message.slice(7));
+  if (m.message === "borrar:ultima") { if (!undos.includes(m.time * 1000)) undos.push(m.time * 1000); }
+  else if (m.message.startsWith("borrar:")) gone.add(m.message.slice(7));
   else if (m.message === "comida" && !meals.some(x => x.id === m.id)) meals.push({ id: m.id, at: m.time * 1000 });
 }
-function tidy() { const now = Date.now(); meals = meals.filter(m => !gone.has(m.id) && now - m.at < KEEP).sort((a, b) => b.at - a.at); save(); }
+function tidy() {
+  const now = Date.now();
+  undos = undos.filter(t => now - t < KEEP).sort((a, b) => a - b);
+  const applied = new Set(load("momo.applied", []));
+  for (const t of undos) { if (applied.has(t)) continue; const prev = meals.filter(m => !gone.has(m.id) && m.at < t).sort((a, b) => b.at - a.at)[0]; if (prev) gone.add(prev.id); applied.add(t); }
+  localStorage.setItem("momo.undos", JSON.stringify(undos)); localStorage.setItem("momo.applied", JSON.stringify([...applied].filter(t => now - t < KEEP)));
+  meals = meals.filter(m => !gone.has(m.id) && now - m.at < KEEP).sort((a, b) => b.at - a.at); save(); }
 
 // Formatos
 const hhmm = ms => new Date(ms).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -149,7 +157,7 @@ $("undo").onclick = async () => {
   const last = meals[0];
   if (!last || !confirm("¿Borrar la comida de las " + hhmm(last.at) + "?")) return;
   try { await send("borrar:" + last.id, "Se anuló la última comida de Momo"); gone.add(last.id); tidy(); render(); toast("Comida borrada"); }
-  catch { if (isApple) runShortcut("Momo borrar", "borrar:" + last.id); else toast("No se pudo borrar. Revisa la conexión."); }
+  catch { if (isApple) runShortcut("Momo borrar"); else toast("No se pudo borrar. Revisa la conexión."); }
 };
 
 // En vivo: cuando alguien anota desde otro teléfono, la vista se actualiza sola.
