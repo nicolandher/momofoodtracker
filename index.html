@@ -112,7 +112,7 @@ function render() {
   $("label").textContent = last ? "Momo comió hace" : "Momo";
   $("ago").textContent = last ? ago(last.at) : "—";
   $("when").textContent = last ? "a las " + hhmm(last.at) + " · " + (today === 1 ? "1 comida hoy" : today + " comidas hoy") : "Anota su primera comida";
-  $("undo").hidden = !(last && last.id === mine && Date.now() - last.at < 12 * 3600000);
+  $("undo").hidden = !(last && Date.now() - last.at < 60 * 60000);
   const days = Array.from({ length: 7 }, (_, i) => Date.now() - (6 - i) * 86400000), counts = days.map(d => meals.filter(m => dayKey(m.at) === dayKey(d)).length), top = Math.max(3, ...counts);
   $("week").innerHTML = days.map((d, i) => `<div class="day"><div class="bar ${counts[i] ? "" : "zero"}" style="height:${Math.max(14, 56 * counts[i] / top)}px"></div><b>${counts[i]}</b>${new Date(d).toLocaleDateString("es-CL", { weekday: "narrow" }).toUpperCase()}</div>`).join("");
   $("list").innerHTML = meals.length ? meals.slice(0, 20).map(m => `<li><span>${dayWord(m.at)}, ${hhmm(m.at)}</span><span>${Date.now() - m.at < 60000 ? "recién" : "hace " + ago(m.at)}</span></li>`).join("") : `<div class="empty">Aún no hay comidas anotadas</div>`;
@@ -133,19 +133,23 @@ async function send(body, title) {
   if (!r.ok) throw new Error(r.status);
   return r.json();
 }
+// ntfy.sh no acepta anotar desde una página web, así que el botón usa los atajos del iPhone, que sí pueden.
+const runShortcut = (name, text) => { location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent(name) + (text ? "&input=text&text=" + encodeURIComponent(text) : ""); };
+const isApple = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
 
 $("feed").onclick = async () => {
   const last = meals[0];
   if (last && Date.now() - last.at < 30 * 60000 && !confirm("Momo comió hace " + ago(last.at) + ". ¿Anotar otra comida?")) return;
   $("feed").disabled = true;
   try { const m = await send("comida", "Momo comió"); take(m); mine = m.id; tidy(); render(); toast("Anotado: Momo comió a las " + hhmm(m.time * 1000)); }
-  catch { toast("No se pudo anotar. Revisa la conexión."); }
+  catch { if (isApple) { toast("Anotando con el atajo “Momo comió”…"); runShortcut("Momo comió"); } else toast("No se pudo anotar. Revisa la conexión."); }
   $("feed").disabled = false;
 };
 $("undo").onclick = async () => {
-  if (!mine || !confirm("¿Borrar la comida de las " + hhmm(meals[0].at) + "?")) return;
-  try { await send("borrar:" + mine, "Se anuló la última comida de Momo"); gone.add(mine); mine = null; tidy(); render(); toast("Comida borrada"); }
-  catch { toast("No se pudo borrar. Revisa la conexión."); }
+  const last = meals[0];
+  if (!last || !confirm("¿Borrar la comida de las " + hhmm(last.at) + "?")) return;
+  try { await send("borrar:" + last.id, "Se anuló la última comida de Momo"); gone.add(last.id); tidy(); render(); toast("Comida borrada"); }
+  catch { if (isApple) runShortcut("Momo borrar", "borrar:" + last.id); else toast("No se pudo borrar. Revisa la conexión."); }
 };
 
 // En vivo: cuando alguien anota desde otro teléfono, la vista se actualiza sola.
